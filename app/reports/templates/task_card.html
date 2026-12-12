@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <style>
+    @font-face { font-family: TaskReport; src: url("task-report.ttf"); }
+    @page { size: a4 portrait; margin: 18mm; }
+    body { font-family: TaskReport; color: #20253a; font-size: 11pt; }
+    h1 { font-family: TaskReport; color: #433b78; font-size: 22pt; margin-bottom: 12pt; }
+    h2 { font-family: TaskReport; font-size: 14pt; margin-top: 16pt; }
+    .title { font-size: 14pt; margin-bottom: 16pt; }
+    .meta { background-color: #f0edf8; padding: 6pt 10pt; margin: 0; }
+    .line { margin: 0 0 5pt; }
+  </style>
+</head>
+<body>
+  <h1>{{ heading }}</h1>
+  <p class="title">{{ title }}</p>
+  {% for label, value in details.items() %}
+    <p class="meta">{{ label }} — {{ value }}</p>
+  {% endfor %}
+  <h2>Описание</h2>
+  {% for line in description.splitlines() %}
+    <p class="line">{{ line or '\u00a0' }}</p>
+  {% endfor %}
+</body>
+</html>

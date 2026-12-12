@@ -4,3 +4,8 @@ SQLAlchemy==2.0.57
 psycopg2-binary==2.9.13
 pydantic==2.12.5
 python-dotenv==1.2.4
+Jinja2==3.1.6
+XlsxWriter==3.2.9
+redis==7.4.0
+xhtml2pdf==0.2.29
+reportlab==5.1.3

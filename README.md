@@ -95,10 +95,40 @@ $log = Join-Path (Get-Location) '.postgres.log'
 ```powershell
 $env:PGCLIENTENCODING = 'UTF8'
 createdb -h 127.0.0.1 -U postgres -T template0 -E UTF8 --locale-provider=icu --icu-locale=ru task_tracker_dev
-psql -X -h 127.0.0.1 -U postgres -d task_tracker_dev -v ON_ERROR_STOP=1 -f 01_schema.sql -f 02_seed.sql -f migrations/001_search_indexes.up.sql
+psql -X -h 127.0.0.1 -U postgres -d task_tracker_dev -v ON_ERROR_STOP=1 -f 01_schema.sql -f 02_seed.sql -f migrations/001_search_indexes.up.sql -f migrations/002_report_indexes.up.sql
 ```
 
 Создайте `.env` по образцу `.env.example` и укажите фактические имя пользователя, пароль, хост, порт и имя базы. Специальные символы в пароле кодируйте для URL. Затем выполните `python -m app.main`. [Документация SQLAlchemy по строкам подключения](https://docs.sqlalchemy.org/en/20/core/engines.html#database-urls).
+
+## Отчёты по задачам
+
+В React-приложении откройте «Отчёты». Дашборд показывает общее число задач со сроком в периоде, число выполненных задач из этой выборки и число открытых задач с истёкшим сроком. Каждая точка графика относится к дате срока. Во вкладке «По приоритетам» выберите две даты и нажмите «Показать», затем скачайте CSV или Excel. Кнопка «Скачать PDF» находится в карточке существующей задачи.
+
+| GET | Результат |
+| --- | --- |
+| `/reports/dashboard/kpi?period=month` | Три показателя и границы периода |
+| `/reports/dashboard/deadlines-chart?period=week` | Те же показатели по дням, включая дни без задач |
+| `/reports/top-projects?limit=10` | Топ доступных проектов по числу задач за всё время |
+| `/reports/analytics/tasks-by-priority` | Итоги SQL `GROUP BY` по приоритетам, JSON |
+| `/reports/analytics/tasks-by-priority/csv` | CSV с разделителем `;` и UTF-8 BOM |
+| `/reports/analytics/tasks-by-priority/excel` | XLSX с числовыми ячейками |
+| `/reports/documents/task/{task_id}/pdf` | Печатная карточка задачи |
+
+Для трёх вариантов аналитики передавайте `date_from` и `date_to` в формате `YYYY-MM-DD`. Обе даты включены, границы вычисляются в UTC. Периоды `week` и `month` охватывают соответственно 7 и 30 календарных дней до сегодняшнего дня включительно. Bearer-сеанс обязателен. Администратор видит все проекты, участник видит проекты с действующим членством. PDF чужой или отсутствующей задачи возвращает 404.
+
+Для демонстрации запустите `.\.venv\Scripts\python.exe scripts/demo_server.py`, откройте [Swagger UI](http://127.0.0.1:8002/docs) и авторизуйтесь как `test-admin-token`. CSV и Excel проверяйте на одном наборе дат, PDF — например, на задачах 1 и 4. Те же запросы доступны в [коллекции Postman](postman/Task%20Tracker%20Reports.postman_collection.json). Для React используйте `API_PROXY_TARGET=http://127.0.0.1:8002` при запуске Vite. На Linux для PDF установите DejaVu Sans или укажите путь к TTF с кириллицей в `REPORTS_PDF_FONT`. В Windows автоматически используется Arial.
+
+На существующей базе примените `migrations/002_report_indexes.up.sql`. Индекс по сроку включает приоритет и статус для глобальных отчётов. Для участника PostgreSQL также может использовать имеющийся индекс по проекту и сроку. После загрузки репрезентативных данных выполните `ANALYZE task_tracker.tasks`, затем запустите `scripts/explain_reports.sql` через `psql -f`. На небольшом наборе данных PostgreSQL может предпочесть последовательное сканирование.
+
+На временной базе PostgreSQL 17 со 100 000 синтетических задач за четыре года недельный запрос выбрал 487 строк. В этом замере `Execution Time` составило 2,988 мс без нового индекса и 0,135 мс с `Index Only Scan` по `tasks_report_due_idx`.
+
+При заданном `REPORTS_REDIS_URL` глобальный отчёт администратора кэшируется на 60 секунд. JSON, CSV и Excel используют один агрегат. При недоступном Redis запрос выполняется в PostgreSQL. Для участников запрос сразу учитывает актуальное членство. CSV отдаётся генератором, XLSX формируется во временный файл и отдаётся порциями. В Python поступает только результат агрегации по трём приоритетам.
+
+### К следующему занятию
+
+- **JWT.** Прочитайте про claims `sub`, `exp`, `iss` и `aud`. Для подписанного JWT проверьте подпись, разрешённый алгоритм, время действия, издателя и получателя. В payload не храните секреты. [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519.html), [рекомендации RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html).
+- **OAuth 2.0.** Для браузерного клиента рассмотрите Authorization Code с PKCE (`S256`). Клиент отправляет `code_challenge` при перенаправлении на сервер авторизации и предъявляет `code_verifier` при обмене кода на токен. Для входа через внешний провайдер рассмотрите OpenID Connect поверх OAuth 2.0. [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html), [OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html).
+- **Роли Task Tracker.** Администратор управляет пользователями и читает глобальные отчёты. Руководитель редактирует и принимает задачи своего проекта. Исполнитель переводит назначенные ему задачи по разрешённым статусам. Наблюдатель читает данные проекта. Если в дальнейшем появится JWT, проектные права проверяйте по актуальному членству в БД при каждом запросе.
 
 ## Задание 2 Создание таблиц из ORM
 

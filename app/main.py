@@ -19,6 +19,7 @@ from app.database import Base, check_database, engine
 from app.error_handlers import register_error_handlers
 from app.exceptions import ServiceUnavailableError
 from app.models import AuthSession, Project, ProjectMember, Task, TaskChange, TaskComment, User
+from app.reports.router import router as reports_router
 from app.routers.projects import router as projects_router
 from app.routers.analytics import router as analytics_router
 from app.routers.tasks import router as tasks_router
@@ -74,6 +75,7 @@ app.include_router(users_router)
 app.include_router(projects_router)
 app.include_router(tasks_router)
 app.include_router(analytics_router)
+app.include_router(reports_router)
 
 
 def openapi_schema():

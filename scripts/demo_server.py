@@ -33,7 +33,10 @@ def main() -> None:
         created = True
         with psycopg2.connect(dbname=database_name, **connection_options) as demo:
             with demo.cursor() as cursor:
-                for filename in ("01_schema.sql", "02_seed.sql", "migrations/001_search_indexes.up.sql"):
+                for filename in (
+                    "01_schema.sql", "02_seed.sql",
+                    "migrations/001_search_indexes.up.sql", "migrations/002_report_indexes.up.sql",
+                ):
                     cursor.execute((ROOT / filename).read_text(encoding="utf-8"))
         os.environ["DATABASE_URL"] = url.set(database=database_name).render_as_string(hide_password=False)
         os.environ.pop("CREATE_TABLES", None)

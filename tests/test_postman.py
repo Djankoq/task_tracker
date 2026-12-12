@@ -19,16 +19,17 @@ import app.main as main
 
 
 @pytest.mark.skipif(os.getenv("RUN_POSTMAN") != "1", reason="Set RUN_POSTMAN=1 to run Newman")
-def test_postman_collection(test_engine, tmp_path, monkeypatch):
+@pytest.mark.parametrize("collection", ["Task Tracker Reports", "Task Tracker CRUD"])
+def test_postman_collection(concurrent_engine, tmp_path, monkeypatch, collection):
     npx = shutil.which("npx.cmd") or shutil.which("npx")
     assert npx, "Install Node.js with npx to run the Postman collection"
 
     def override_db():
-        with Session(test_engine) as session:
+        with Session(concurrent_engine) as session:
             yield session
 
     def check_test_database():
-        with test_engine.connect() as connection:
+        with concurrent_engine.connect() as connection:
             connection.execute(text("SELECT 1 FROM task_tracker.users LIMIT 0"))
 
     monkeypatch.setattr(main, "check_database", check_test_database)
@@ -49,7 +50,7 @@ def test_postman_collection(test_engine, tmp_path, monkeypatch):
             report = tmp_path / "newman.json"
             result = subprocess.run(
                 [npx, "--yes", "newman@6.2.2", "run",
-                 str(root / "postman" / "Task Tracker CRUD.postman_collection.json"),
+                 str(root / "postman" / f"{collection}.postman_collection.json"),
                  "--env-var", f"base_url=http://127.0.0.1:{port}",
                  "--reporters", "json", "--reporter-json-export", str(report)],
                 cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180,

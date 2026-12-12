@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Identity, Text, text
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Identity, Index, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -26,6 +26,7 @@ class Task(Base):
         ),
         CheckConstraint("btrim(title) <> ''"),
         CheckConstraint("btrim(description) <> ''"),
+        Index("tasks_report_due_idx", "due_at", postgresql_include=["priority", "status"]),
         {"schema": "task_tracker"},
     )
 
