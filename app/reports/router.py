@@ -14,7 +14,7 @@ from app.services.crud import CRUD_ERRORS
 
 
 router = APIRouter(prefix="/reports", tags=["reports"], responses={code: CRUD_ERRORS[code] for code in (400, 401)})
-PeriodQuery = Annotated[Period, Query(description="Последние 7 или 30 дней, включая сегодня (UTC)")]
+PeriodQuery = Annotated[Period, Query(description="Последние 7, 30 или 365 дней, включая сегодня (UTC)")]
 ANALYTICS_PATH = "/analytics/tasks-by-priority"
 PDF_TYPE = "application/pdf"
 ATTACHMENT_HEADERS = {"Cache-Control": "no-store"}

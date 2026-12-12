@@ -24,10 +24,24 @@ def test_dashboard_period_and_project_visibility(client):
     assert chart[-1]["day"] == kpi["date_to"]
     for key, expected in (("total_tasks", 4), ("completed_tasks", 1), ("overdue_tasks", 3)):
         assert kpi[key] == sum(row[key] for row in chart) == expected
+    assert kpi["in_progress_tasks"] == 1
     admin = client.get("/reports/dashboard/kpi?period=week", headers=ADMIN).json()
     assert admin["total_tasks"] == 5
-    assert client.get("/reports/dashboard/kpi?period=year", headers=ADMIN).status_code == 400
+    assert admin["in_progress_tasks"] == 2
+    assert client.get("/reports/dashboard/kpi?period=quarter", headers=ADMIN).status_code == 400
     assert client.get("/reports/dashboard/kpi").status_code == 401
+
+
+def test_dashboard_year_returns_a_continuous_365_day_series(client):
+    summary = client.get("/reports/dashboard/kpi?period=year", headers=MANAGER)
+    chart = client.get("/reports/dashboard/deadlines-chart?period=year", headers=MANAGER)
+    assert summary.status_code == chart.status_code == 200
+    kpi, points = summary.json(), chart.json()
+    start = date.fromisoformat(kpi["date_from"])
+    assert kpi["date_to"] == (start + timedelta(days=364)).isoformat()
+    assert [row["day"] for row in points] == [(start + timedelta(days=i)).isoformat() for i in range(365)]
+    for key in ("total_tasks", "completed_tasks", "overdue_tasks"):
+        assert kpi[key] == sum(row[key] for row in points)
 
 
 def test_priority_report_and_exports_agree(client):

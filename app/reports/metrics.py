@@ -11,8 +11,8 @@ from app.schemas.task import TaskPriority
 from app.services.crud import visible_projects
 
 
-Period = Literal["week", "month"]
-PERIOD_DAYS = {"week": 7, "month": 30}
+Period = Literal["week", "month", "year"]
+PERIOD_DAYS = {"week": 7, "month": 30, "year": 365}
 PRIORITY_LABELS = {"low": "Низкий", "medium": "Средний", "high": "Высокий"}
 
 
@@ -23,6 +23,7 @@ class TaskCounts(BaseModel):
 
 
 class KPI(TaskCounts):
+    in_progress_tasks: int
     date_from: date
     date_to: date
 
@@ -64,7 +65,10 @@ class DashboardService:
 
     def get_kpi_summary(self, period: Period) -> KPI:
         start, end = deadline_window(period)
-        row = self.db.execute(count_tasks(self.user, start, end)).mappings().one()
+        statement = count_tasks(self.user, start, end).add_columns(
+            func.count().filter(Task.status == "in_progress").label("in_progress_tasks"),
+        )
+        row = self.db.execute(statement).mappings().one()
         return KPI(date_from=start, date_to=end, **row)
 
     def get_deadline_chart_data(self, period: Period) -> list[DeadlinePoint]:

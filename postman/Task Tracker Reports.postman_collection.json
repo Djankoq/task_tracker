@@ -32,7 +32,7 @@
       "request": { "method": "GET", "url": "{{base_url}}/reports/dashboard/kpi?period=month" },
       "event": [{ "listen": "test", "script": { "exec": [
         "const kpi = pm.response.json();",
-        "pm.test('Три показателя', () => ['total_tasks', 'completed_tasks', 'overdue_tasks'].forEach(key => pm.expect(kpi[key]).to.be.at.least(0)));"
+        "pm.test('Четыре показателя', () => ['total_tasks', 'completed_tasks', 'in_progress_tasks', 'overdue_tasks'].forEach(key => pm.expect(kpi[key]).to.be.at.least(0)));"
       ] } }]
     },
     {
