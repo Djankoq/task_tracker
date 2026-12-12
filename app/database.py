@@ -25,4 +25,4 @@ def get_db() -> Iterator[Session]:
 
 def check_database() -> None:
     with engine.connect() as connection:
-        connection.execute(text("SELECT 1 FROM task_tracker.users LIMIT 0"))
+        connection.execute(text("SELECT role FROM task_tracker.users LIMIT 0"))

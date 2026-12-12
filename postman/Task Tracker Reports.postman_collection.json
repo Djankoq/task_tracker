@@ -10,7 +10,7 @@
   },
   "variable": [
     { "key": "base_url", "value": "http://127.0.0.1:8002" },
-    { "key": "token", "value": "test-admin-token" },
+    { "key": "token", "value": "" },
     { "key": "date_from", "value": "" },
     { "key": "date_to", "value": "" }
   ],
@@ -27,6 +27,17 @@
     ] } }
   ],
   "item": [
+    {
+      "name": "Получить JWT для отчётов",
+      "request": {
+        "auth": { "type": "noauth" }, "method": "POST", "url": "{{base_url}}/auth/login",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"login\":\"admin\",\"password\":\"TaskTrackerDemo2026!\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.collectionVariables.set('token', pm.response.json().access_token);"
+      ] } }]
+    },
     {
       "name": "KPI за 30 дней",
       "request": { "method": "GET", "url": "{{base_url}}/reports/dashboard/kpi?period=month" },

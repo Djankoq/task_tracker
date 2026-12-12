@@ -8,10 +8,9 @@ import pytest
 from pypdf import PdfReader
 
 from app.reports import analytics, documents
+from tests.auth_fixtures import ADMIN, MANAGER
 
 
-ADMIN = {"Authorization": "Bearer test-admin-token"}
-MANAGER = {"Authorization": "Bearer test-active-token"}
 PRIORITY_PATH = "/reports/analytics/tasks-by-priority"
 
 

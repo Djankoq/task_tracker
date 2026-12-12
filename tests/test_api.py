@@ -17,11 +17,7 @@ from app.schemas.project import ProjectCreate, ProjectPatch
 from app.schemas.task import TaskCreate, TaskPatch, TaskReplace
 from app.schemas.user import UserRead
 from app.services.crud import write_transaction
-
-
-ADMIN = {"Authorization": "Bearer test-admin-token"}
-MANAGER = {"Authorization": "Bearer test-active-token"}
-EXECUTOR = {"Authorization": "Bearer test-executor-token"}
+from tests.auth_fixtures import ADMIN, EXECUTOR, MANAGER
 
 
 def assert_error(response, status, code):
@@ -80,7 +76,7 @@ def test_user_name_alias_and_security(client):
     canonical = client.get("/users/?page=2&per_page=5&sort_by=display_name&sort_order=desc", headers=ADMIN)
     assert canonical.json() == example.json()
     for item in example.json()["items"]:
-        assert set(item) == {"user_id", "login", "display_name", "is_admin"}
+        assert set(item) == {"user_id", "login", "display_name", "is_admin", "role", "is_active"}
     assert_error(client.get("/users/", headers=MANAGER), 403, "forbidden")
 
 

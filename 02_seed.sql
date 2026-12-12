@@ -31,20 +31,6 @@ FROM (VALUES
 JOIN projects AS p ON p.name = seed.project_name
 JOIN users AS u ON u.login = seed.login;
 
-INSERT INTO auth_sessions (user_id, token_hash, created_at, expires_at, revoked_at)
-SELECT u.user_id, sha256(convert_to(seed.token, 'UTF8')),
-       CURRENT_TIMESTAMP - interval '1 day',
-       CURRENT_TIMESTAMP + seed.expiry,
-       CASE WHEN seed.revoked THEN CURRENT_TIMESTAMP - interval '1 hour' END
-FROM (VALUES
-    ('admin', 'test-admin-token', interval '1 day', false),
-    ('olga', 'test-active-token', interval '1 day', false),
-    ('anna', 'test-executor-token', interval '1 day', false),
-    ('anna', 'test-expired-token', interval '-1 hour', false),
-    ('ivan', 'test-revoked-token', interval '1 day', true)
-) AS seed(login, token, expiry, revoked)
-JOIN users AS u ON u.login = seed.login;
-
 SELECT set_config('task_tracker.actor_id', user_id::text, true) FROM users WHERE login = 'olga';
 
 INSERT INTO tasks (project_id, assignee_id, title, description, due_at, priority)

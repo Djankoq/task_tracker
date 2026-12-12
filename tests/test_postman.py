@@ -19,7 +19,7 @@ import app.main as main
 
 
 @pytest.mark.skipif(os.getenv("RUN_POSTMAN") != "1", reason="Set RUN_POSTMAN=1 to run Newman")
-@pytest.mark.parametrize("collection", ["Task Tracker Reports", "Task Tracker CRUD"])
+@pytest.mark.parametrize("collection", ["Task Tracker Auth", "Task Tracker Reports", "Task Tracker CRUD"])
 def test_postman_collection(concurrent_engine, tmp_path, monkeypatch, collection):
     npx = shutil.which("npx.cmd") or shutil.which("npx")
     assert npx, "Install Node.js with npx to run the Postman collection"

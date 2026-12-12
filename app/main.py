@@ -15,6 +15,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import get_app_port
+from app.core.security import get_jwt_settings
 from app.database import Base, check_database, engine
 from app.error_handlers import register_error_handlers
 from app.exceptions import ServiceUnavailableError
@@ -22,8 +23,9 @@ from app.models import AuthSession, Project, ProjectMember, Task, TaskChange, Ta
 from app.reports.router import router as reports_router
 from app.routers.projects import router as projects_router
 from app.routers.analytics import router as analytics_router
+from app.routers.auth import router as auth_router
 from app.routers.tasks import router as tasks_router
-from app.routers.users import router as users_router
+from app.routers.users import admin_router, router as users_router
 from app.schemas.common import ErrorResponse
 
 
@@ -49,6 +51,7 @@ def prepare_database() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     try:
+        get_jwt_settings()
         try:
             await run_in_threadpool(prepare_database)
         except OperationalError:
@@ -71,6 +74,8 @@ app = FastAPI(
     responses={500: {"model": ErrorResponse, "description": "Internal server error"}},
 )
 register_error_handlers(app)
+app.include_router(auth_router)
+app.include_router(admin_router)
 app.include_router(users_router)
 app.include_router(projects_router)
 app.include_router(tasks_router)

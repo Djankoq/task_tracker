@@ -1,5 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
+from app.models.enums import UserRole
 from app.schemas.common import DatabaseText, NonBlankText, RecordId
 
 
@@ -10,6 +11,8 @@ class UserRead(BaseModel):
     login: DatabaseText
     display_name: NonBlankText
     is_admin: bool
+    role: UserRole
+    is_active: bool
 
     @field_validator("login")
     @classmethod
@@ -19,17 +22,33 @@ class UserRead(BaseModel):
         return value
 
 
-class UserWrite(BaseModel):
+class UserIdentity(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     login: DatabaseText
     display_name: NonBlankText
-    is_admin: bool = False
 
     @field_validator("login")
     @classmethod
     def valid_login(cls, value: str) -> str:
         return UserRead.valid_login(value)
+
+
+class UserWrite(UserIdentity):
+    role: UserRole | None = None
+    is_active: bool | None = None
+    is_admin: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_role_fields(self):
+        if self.role is not None and self.is_admin is not None and self.is_admin != (self.role == "admin"):
+            raise ValueError("role and is_admin must agree")
+        return self
+
+    def assigned_role(self) -> UserRole | None:
+        if self.role is not None or self.is_admin is None:
+            return self.role
+        return "admin" if self.is_admin else "user"
 
 
 class UserCreate(UserWrite):

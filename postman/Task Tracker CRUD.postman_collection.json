@@ -22,17 +22,17 @@
     },
     {
       "key": "admin_token",
-      "value": "test-admin-token",
+      "value": "",
       "type": "string"
     },
     {
       "key": "manager_token",
-      "value": "test-active-token",
+      "value": "",
       "type": "string"
     },
     {
       "key": "executor_token",
-      "value": "test-executor-token",
+      "value": "",
       "type": "string"
     },
     {
@@ -61,17 +61,58 @@
       "type": "string"
     },
     {
-      "key": "expired_token",
-      "value": "test-expired-token",
+      "key": "invalid_token",
+      "value": "invalid.jwt.value",
       "type": "string"
     },
     {
-      "key": "revoked_token",
-      "value": "test-revoked-token",
+      "key": "legacy_token",
+      "value": "test-active-token",
       "type": "string"
     }
   ],
   "item": [
+    {
+      "name": "Получение JWT для демонстрационных аккаунтов",
+      "item": [
+        {
+          "name": "JWT администратора",
+          "request": {
+            "auth": { "type": "noauth" }, "method": "POST", "url": "{{base_url}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"login\":\"admin\",\"password\":\"TaskTrackerDemo2026!\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+            "pm.collectionVariables.set('admin_token', pm.response.json().access_token);"
+          ] } }]
+        },
+        {
+          "name": "JWT руководителя",
+          "request": {
+            "auth": { "type": "noauth" }, "method": "POST", "url": "{{base_url}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"login\":\"olga\",\"password\":\"TaskTrackerDemo2026!\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+            "pm.collectionVariables.set('manager_token', pm.response.json().access_token);"
+          ] } }]
+        },
+        {
+          "name": "JWT исполнителя проекта 1",
+          "request": {
+            "auth": { "type": "noauth" }, "method": "POST", "url": "{{base_url}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"login\":\"anna\",\"password\":\"TaskTrackerDemo2026!\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+            "pm.collectionVariables.set('executor_token', pm.response.json().access_token);"
+          ] } }]
+        }
+      ]
+    },
     {
       "name": "Filters, search and analytics (seed data)",
       "item": [
@@ -660,7 +701,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Only public profile fields\", () => { pm.expect(pm.response.json()).to.have.all.keys('user_id', 'login', 'display_name', 'is_admin'); });"
+                  "pm.test(\"Only public profile fields\", () => { pm.expect(pm.response.json()).to.have.all.keys('user_id', 'login', 'display_name', 'is_admin', 'role', 'is_active'); });"
                 ]
               }
             }
@@ -682,7 +723,7 @@
           }
         },
         {
-          "name": "GET current user - revoked session",
+          "name": "GET current user - legacy token",
           "event": [
             {
               "listen": "test",
@@ -704,7 +745,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{revoked_token}}",
+                  "value": "{{legacy_token}}",
                   "type": "string"
                 }
               ]
@@ -712,7 +753,7 @@
           }
         },
         {
-          "name": "GET current user - expired session",
+          "name": "GET current user - invalid JWT",
           "event": [
             {
               "listen": "test",
@@ -734,7 +775,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{expired_token}}",
+                  "value": "{{invalid_token}}",
                   "type": "string"
                 }
               ]
@@ -827,7 +868,7 @@
                   "  pm.expect(body.items).to.be.an(\"array\"); pm.expect(body.items.length).to.be.at.most(body.per_page);",
                   "  pm.expect(body.items.length).to.eql(Math.max(0, Math.min(body.per_page, body.total - (body.page - 1) * body.per_page)));",
                   "});",
-                  "pm.test(\"No sensitive user fields\", () => body.items.forEach(user => pm.expect(user).to.have.all.keys(\"user_id\", \"login\", \"display_name\", \"is_admin\")));"
+                  "pm.test(\"No sensitive user fields\", () => body.items.forEach(user => pm.expect(user).to.have.all.keys(\"user_id\", \"login\", \"display_name\", \"is_admin\", \"role\", \"is_active\")));"
                 ]
               }
             }

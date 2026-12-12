@@ -1,5 +1,9 @@
+from typing import Literal
+
 from sqlalchemy.dialects.postgresql import ENUM
 
+
+UserRole = Literal["user", "manager", "admin"]
 
 project_role = ENUM(
     "manager", "executor", "observer", name="project_role", schema="task_tracker"

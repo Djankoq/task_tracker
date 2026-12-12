@@ -6,7 +6,7 @@ Backend на FastAPI с подключением к PostgreSQL через SQLAlc
 
 Отдельный React-проект расположен рядом с бэкендом: `../task_tracker_frontend`.
 
-Для пользователей добавлены административные маршруты `POST /users/`, `GET /users/{id}`, `PUT /users/{id}`, `DELETE /users/{id}`. Создание требует `login`, `display_name`, `password` (8–128 символов), принимает `is_admin` (по умолчанию false). PUT заменяет публичные поля и при наличии `password` обновляет пароль; при отсутствии поля хеш сохраняется. Пароли хешируются PBKDF2-HMAC-SHA256 (600 000 итераций, случайная соль). В ответах нет паролей и хешей. Администратор не может удалить себя или снять с себя административную роль. Связанные записи препятствуют удалению (409), правила остальных сущностей сохранены. Вход по паролю пока не предусмотрен: API использует существующие Bearer-сеансы.
+Административные маршруты пользователей позволяют менять глобальную роль, активность и пароль. Создание требует `login`, `display_name` и `password` (8–128 символов). При редактировании можно опустить пароль, чтобы сохранить текущий хеш. Пароли хранятся в виде bcrypt-хешей. При успешном входе ранее сохранённый PBKDF2-хеш обновляется. Администратор может менять роль и активность других аккаунтов. Бизнес-связи с проектами и задачами препятствуют удалению пользователя (409).
 
 `GET /projects/{id}/members` возвращает действующих участников доступного проекта с ролями, ID, именем и логином. Фронтенд использует этот маршрут для выбора исполнителя и доступных переходов статуса. Этот маршрут не меняет состав участников.
 
@@ -95,10 +95,27 @@ $log = Join-Path (Get-Location) '.postgres.log'
 ```powershell
 $env:PGCLIENTENCODING = 'UTF8'
 createdb -h 127.0.0.1 -U postgres -T template0 -E UTF8 --locale-provider=icu --icu-locale=ru task_tracker_dev
-psql -X -h 127.0.0.1 -U postgres -d task_tracker_dev -v ON_ERROR_STOP=1 -f 01_schema.sql -f 02_seed.sql -f migrations/001_search_indexes.up.sql -f migrations/002_report_indexes.up.sql
+psql -X -h 127.0.0.1 -U postgres -d task_tracker_dev -v ON_ERROR_STOP=1 -f 01_schema.sql -f 02_seed.sql -f migrations/001_search_indexes.up.sql -f migrations/002_report_indexes.up.sql -f migrations/003_user_roles.up.sql
 ```
 
 Создайте `.env` по образцу `.env.example` и укажите фактические имя пользователя, пароль, хост, порт и имя базы. Специальные символы в пароле кодируйте для URL. Затем выполните `python -m app.main`. [Документация SQLAlchemy по строкам подключения](https://docs.sqlalchemy.org/en/20/core/engines.html#database-urls).
+
+## Аутентификация и роли
+
+Задайте в локальном `.env` случайный `JWT_SECRET_KEY` длиной от 32 байт. Ключ можно сгенерировать командой `python -c "import secrets; print(secrets.token_urlsafe(48))"`. `ACCESS_TOKEN_EXPIRE_MINUTES` задаёт срок жизни JWT от 1 до 60 минут, по умолчанию 30. На существующей базе перед запуском выполните `migrations/003_user_roles.up.sql`. Миграция сохраняет права администраторов и даёт глобальную роль менеджера действующим руководителям проектов.
+
+| Маршрут | Доступ |
+| --- | --- |
+| `POST /auth/register` | Публичный. Поля `login`, `display_name`, `password`. Аккаунт получает роль `user`. |
+| `POST /auth/login` | Публичный. Принимает `login` и `password`, возвращает JWT и срок жизни. |
+| `GET /auth/me`, `POST /auth/logout` | Действующий Bearer JWT. Выход отзывает текущий сеанс. |
+| `/tasks/`, `/projects/`, PDF задачи | Действующий JWT и доступ к соответствующему проекту. Изменения задач проверяются по назначению и проектной роли. |
+| `/stats/*`, дашборд, аналитика и топ проектов | `manager` и `admin`. Менеджер видит только доступные ему проекты. |
+| `GET /admin/users`, CRUD пользователей, изменение проектов | `admin`. |
+
+JWT содержит идентификатор пользователя и стандартные служебные поля. API проверяет подпись, срок жизни, наличие сеанса, активность аккаунта и его текущую роль. В задачах `assignee_id` указывает исполнителя, а автора действия API получает из JWT. Отсутствующий, просроченный или отозванный JWT даёт 401, недостаточная роль — 403. Смена пароля и блокировка аккаунта отзывают его сеансы.
+
+Для Swagger выполните `POST /auth/login`, скопируйте `access_token` и введите его через **Authorize**. Для демонстрации используйте `scripts/demo_server.py` с временной базой на порту 8002. Учебные аккаунты `admin`, `olga`, `anna`, `ivan` используют пароль `TaskTrackerDemo2026!`. Сценарий регистрации, входа, 401, 403 и выхода собран в [коллекции Postman](postman/Task%20Tracker%20Auth.postman_collection.json).
 
 ## Отчёты по задачам
 
@@ -114,9 +131,9 @@ psql -X -h 127.0.0.1 -U postgres -d task_tracker_dev -v ON_ERROR_STOP=1 -f 01_sc
 | `/reports/analytics/tasks-by-priority/excel` | XLSX с числовыми ячейками |
 | `/reports/documents/task/{task_id}/pdf` | Печатная карточка задачи |
 
-Для трёх вариантов аналитики передавайте `date_from` и `date_to` в формате `YYYY-MM-DD`. Обе даты включены, границы вычисляются в UTC. Периоды `week`, `month` и `year` охватывают 7, 30 и 365 календарных дней до сегодняшнего дня включительно. Bearer-сеанс обязателен. Администратор видит все проекты, участник видит проекты с действующим членством. PDF чужой или отсутствующей задачи возвращает 404.
+Для трёх вариантов аналитики передавайте `date_from` и `date_to` в формате `YYYY-MM-DD`. Обе даты включены, границы вычисляются в UTC. Периоды `week`, `month` и `year` охватывают 7, 30 и 365 календарных дней до сегодняшнего дня включительно. Администратор видит все проекты, менеджер — проекты с действующим членством. PDF чужой или отсутствующей задачи возвращает 404.
 
-Для демонстрации запустите `.\.venv\Scripts\python.exe scripts/demo_server.py`, откройте [Swagger UI](http://127.0.0.1:8002/docs) и авторизуйтесь как `test-admin-token`. CSV и Excel проверяйте на одном наборе дат, PDF — например, на задачах 1 и 4. Те же запросы доступны в [коллекции Postman](postman/Task%20Tracker%20Reports.postman_collection.json). Для React используйте `API_PROXY_TARGET=http://127.0.0.1:8002` при запуске Vite. На Linux для PDF установите DejaVu Sans или укажите путь к TTF с кириллицей в `REPORTS_PDF_FONT`. В Windows автоматически используется Arial.
+Для демонстрации запустите `.\.venv\Scripts\python.exe scripts/demo_server.py`, откройте [Swagger UI](http://127.0.0.1:8002/docs) и авторизуйтесь с JWT аккаунта `admin`. CSV и Excel проверяйте на одном наборе дат, PDF — например, на задачах 1 и 4. Те же запросы доступны в [коллекции Postman](postman/Task%20Tracker%20Reports.postman_collection.json). Для React используйте `API_PROXY_TARGET=http://127.0.0.1:8002` при запуске Vite. На Linux для PDF установите DejaVu Sans или укажите путь к TTF с кириллицей в `REPORTS_PDF_FONT`. В Windows автоматически используется Arial.
 
 На существующей базе примените `migrations/002_report_indexes.up.sql`. Индекс по сроку включает приоритет и статус для глобальных отчётов. Для участника PostgreSQL также может использовать имеющийся индекс по проекту и сроку. После загрузки репрезентативных данных выполните `ANALYZE task_tracker.tasks`, затем запустите `scripts/explain_reports.sql` через `psql -f`. На небольшом наборе данных PostgreSQL может предпочесть последовательное сканирование.
 
@@ -128,7 +145,7 @@ psql -X -h 127.0.0.1 -U postgres -d task_tracker_dev -v ON_ERROR_STOP=1 -f 01_sc
 
 - **JWT.** Прочитайте про claims `sub`, `exp`, `iss` и `aud`. Для подписанного JWT проверьте подпись, разрешённый алгоритм, время действия, издателя и получателя. В payload не храните секреты. [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519.html), [рекомендации RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html).
 - **OAuth 2.0.** Для браузерного клиента рассмотрите Authorization Code с PKCE (`S256`). Клиент отправляет `code_challenge` при перенаправлении на сервер авторизации и предъявляет `code_verifier` при обмене кода на токен. Для входа через внешний провайдер рассмотрите OpenID Connect поверх OAuth 2.0. [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html), [OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html).
-- **Роли Task Tracker.** Администратор управляет пользователями и читает глобальные отчёты. Руководитель редактирует и принимает задачи своего проекта. Исполнитель переводит назначенные ему задачи по разрешённым статусам. Наблюдатель читает данные проекта. Если в дальнейшем появится JWT, проектные права проверяйте по актуальному членству в БД при каждом запросе.
+- **Роли Task Tracker.** Администратор управляет пользователями и читает глобальные отчёты. Руководитель редактирует и принимает задачи своего проекта. Исполнитель переводит назначенные ему задачи по разрешённым статусам. Наблюдатель читает данные проекта. API проверяет текущее членство в проекте для каждого запроса к его данным.
 
 ## Задание 2 Создание таблиц из ORM
 
@@ -158,12 +175,14 @@ FastAPI импортирует семь моделей в `app/main.py` и пр�
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8001/health
-Invoke-RestMethod http://127.0.0.1:8001/users/me -Headers @{ Authorization = 'Bearer test-active-token' }
+$loginBody = @{ login = 'olga'; password = 'TaskTrackerDemo2026!' } | ConvertTo-Json
+$session = Invoke-RestMethod http://127.0.0.1:8001/auth/login -Method Post -ContentType 'application/json' -Body $loginBody
+Invoke-RestMethod http://127.0.0.1:8001/auth/me -Headers @{ Authorization = "Bearer $($session.access_token)" }
 ```
 
 `GET /health` возвращает `{"status":"ok","database":"ok"}`. Приложение проверяет доступ к таблице `task_tracker.users` при запуске и при каждом запросе к `/health`. [Документация FastAPI по lifespan](https://fastapi.tiangolo.com/advanced/events/).
 
-`GET /users/me` возвращает профиль Ольги Соколовой после свежей загрузки тестовых данных. Тестовый токен действует сутки с момента загрузки. Запрос с отсутствующим, истёкшим или отозванным токеном возвращает HTTP 401. Интерактивная документация доступна по адресу [Swagger UI](http://127.0.0.1:8001/docs).
+`GET /auth/me` возвращает профиль Ольги Соколовой после входа в учебный аккаунт. Интерактивная документация доступна по адресу [Swagger UI](http://127.0.0.1:8001/docs).
 
 ## CRUD для проектов и задач
 
@@ -180,14 +199,16 @@ Invoke-RestMethod http://127.0.0.1:8001/users/me -Headers @{ Authorization = 'Be
 
 | Список | Разрешённые `sort_by` | По умолчанию |
 | --- | --- | --- |
-| `/users/` | `user_id`, `login`, `display_name`, `name`, `is_admin` | `user_id` |
+| `/users/` | `user_id`, `login`, `display_name`, `name`, `is_admin`, `role` | `user_id` |
 | `/projects/` | `project_id`, `name`, `description` | `project_id` |
 | `/tasks/` | `task_id`, `project_id`, `assignee_id`, `title`, `due_at`, `priority`, `status` | `task_id` |
 
 `name` у пользователей — псевдоним `display_name`. Список пользователей доступен администратору и содержит только публичные поля профиля. `/users/me` по-прежнему доступен любому пользователю с действующим сеансом. При совпадении значений сортировки записи дополнительно упорядочиваются по ID по возрастанию. Приоритет и статус сортируются в порядке PostgreSQL ENUM: `low → medium → high` и `todo → in_progress → in_review → done`.
 
 ```powershell
-Invoke-RestMethod 'http://127.0.0.1:8001/users/?page=2&per_page=5&sort_by=name&sort_order=desc' -Headers @{ Authorization = 'Bearer test-admin-token' }
+$loginBody = @{ login = 'admin'; password = 'TaskTrackerDemo2026!' } | ConvertTo-Json
+$session = Invoke-RestMethod http://127.0.0.1:8001/auth/login -Method Post -ContentType 'application/json' -Body $loginBody
+Invoke-RestMethod 'http://127.0.0.1:8001/admin/users?page=2&per_page=5&sort_by=name&sort_order=desc' -Headers @{ Authorization = "Bearer $($session.access_token)" }
 ```
 
 На свежих тестовых данных ответ содержит два пользователя в `items` и метаданные:
@@ -195,8 +216,8 @@ Invoke-RestMethod 'http://127.0.0.1:8001/users/?page=2&per_page=5&sort_by=name&s
 ```json
 {
   "items": [
-    {"user_id": 3, "login": "anna", "display_name": "Анна Орлова", "is_admin": false},
-    {"user_id": 1, "login": "admin", "display_name": "Алексей Волков", "is_admin": true}
+    {"user_id": 3, "login": "anna", "display_name": "Анна Орлова", "is_admin": false, "role": "manager", "is_active": true},
+    {"user_id": 1, "login": "admin", "display_name": "Алексей Волков", "is_admin": true, "role": "admin", "is_active": true}
   ],
   "total": 7,
   "page": 2,
@@ -225,7 +246,7 @@ Invoke-RestMethod 'http://127.0.0.1:8001/users/?page=2&per_page=5&sort_by=name&s
 
 Схемы Pydantic проверяют положительные ID в диапазоне PostgreSQL `bigint`, непустой текст, отсутствие нулевого байта, приоритеты и статусы из заданных наборов, дату со смещением часового пояса, неизвестные поля. PATCH требует хотя бы одно поле и запрещает `null` для обязательных данных. `review_reason`, если задана, должна быть непустой и передаваться со статусом `in_progress`. Просроченные даты допустимы: проект поддерживает учёт просроченных задач. Проверки роли исполнителя, разрешений, переходов статуса и обязательной причины возврата с ревью выполняются с учётом состояния БД; триггеры PostgreSQL обеспечивают их в транзакции.
 
-В Swagger нажмите **Authorize** и введите токен сеанса. В свежей тестовой базе `test-admin-token` даёт права администратора для записи проектов, `test-active-token` — права руководителя проекта `1`, а `test-executor-token` — права исполнителя с `user_id=3`. Пользователь видит проекты и задачи, доступные по его роли, администратор может читать все записи. Задача создаётся в статусе `todo`. При возврате задачи из `in_review` в `in_progress` руководитель передаёт `review_reason`. PostgreSQL сохраняет причину в комментарии и записывает историю перехода в той же транзакции.
+В Swagger войдите через `POST /auth/login` и передайте JWT через **Authorize**. В учебной базе `admin` управляет проектами, `olga` руководит проектом 1, а `anna` выполняет задачи в проекте 1. Задача создаётся в статусе `todo`. При возврате задачи из `in_review` в `in_progress` руководитель передаёт `review_reason`. PostgreSQL сохраняет причину в комментарии и записывает историю перехода в той же транзакции.
 
 ## Бизнес-операции проверки задач
 
@@ -251,11 +272,11 @@ Invoke-RestMethod 'http://127.0.0.1:8001/users/?page=2&per_page=5&sort_by=name&s
 
 ## Коллекция Postman
 
-Для прогона создайте отдельную пустую тестовую базу и загрузите `01_schema.sql` и `02_seed.sql` по инструкции выше. Действующие демонстрационные сеансы рассчитаны на первые сутки после загрузки. Если локальная база была заполнена предыдущей версией `02_seed.sql`, используйте свежую тестовую базу с обновлённым скриптом.
+Для прогона запустите `scripts/demo_server.py` или подготовьте отдельную тестовую базу со схемой, данными и миграциями по инструкции выше. Коллекции CRUD и отчётов начинают с входа в учебные аккаунты и сохраняют JWT на время прогона.
 
 В Postman импортируйте [Task Tracker CRUD.postman_collection.json](postman/Task%20Tracker%20CRUD.postman_collection.json). В переменной коллекции `base_url` укажите адрес запущенного API и выполните **Run collection** в исходном порядке. Коллекция сохраняет ID созданных записей, проверяет их обновление и удаляет их в рамках прогона.
 
-Коллекция содержит 116 запросов, включая фильтрацию, поиск, статистику и рейтинг проектов. Среди проверок пагинации — пример `/users/?page=2&per_page=5&sort_by=name&sort_order=desc`, страницы проектов и задач, значения по умолчанию, размер страницы `100`, сортировку по ID в обратном порядке, пустую страницу, ошибки диапазонов, форматов и неизвестных полей сортировки. Общий тест проверяет `ErrorResponse` для всех ответов с ошибками. CRUD-сценарии проверяют коды `400/401/403/404/409`, включая ошибки бизнес-правил PostgreSQL.
+Коллекция CRUD проверяет вход, фильтрацию, поиск, статистику, рейтинг проектов и пагинацию. Общий тест проверяет `ErrorResponse` для всех ответов с ошибками. CRUD-сценарии проверяют коды `400/401/403/404/409`, включая ошибки бизнес-правил PostgreSQL.
 
 Ту же коллекцию можно запустить из корня проекта через Postman CLI или Newman. [Документация Postman CLI](https://learning.postman.com/docs/postman-cli/postman-cli-run-collection), [документация Newman](https://learning.postman.com/docs/reference/newman-cli/installing-running-newman).
 
@@ -303,7 +324,7 @@ GET /tasks/?project_id=1&priority=high&search=api&sort_by=due_at&sort_order=desc
 
 ## Статистика и отчёт
 
-Все три маршрута требуют Bearer-токен. Администратор получает данные по всем проектам, остальные пользователи — по проектам с действующим участием.
+Все три маршрута требуют Bearer JWT с ролью менеджера или администратора. Администратор получает данные по всем проектам, менеджер — по проектам с действующим участием.
 
 | Запрос | Результат |
 | --- | --- |

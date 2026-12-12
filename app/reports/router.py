@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import StreamingResponse
 
-from app.dependencies import CurrentUser, Database, PathId
+from app.dependencies import CurrentUser, Database, Manager, PathId
 from app.reports.analytics import AnalyticsService
 from app.reports.documents import DocumentService
 from app.reports.exports import CSV_TYPE, EXCEL_TYPE, csv_chunks, excel_response
@@ -13,7 +13,7 @@ from app.schemas.common import ErrorResponse
 from app.services.crud import CRUD_ERRORS
 
 
-router = APIRouter(prefix="/reports", tags=["reports"], responses={code: CRUD_ERRORS[code] for code in (400, 401)})
+router = APIRouter(prefix="/reports", tags=["reports"], responses={code: CRUD_ERRORS[code] for code in (400, 401, 403)})
 PeriodQuery = Annotated[Period, Query(description="Последние 7, 30 или 365 дней, включая сегодня (UTC)")]
 ANALYTICS_PATH = "/analytics/tasks-by-priority"
 PDF_TYPE = "application/pdf"
@@ -21,18 +21,18 @@ ATTACHMENT_HEADERS = {"Cache-Control": "no-store"}
 
 
 @router.get("/dashboard/kpi")
-def kpi(db: Database, user: CurrentUser, period: PeriodQuery = "month") -> KPI:
+def kpi(db: Database, user: Manager, period: PeriodQuery = "month") -> KPI:
     return DashboardService(db, user).get_kpi_summary(period)
 
 
 @router.get("/dashboard/deadlines-chart")
-def deadlines_chart(db: Database, user: CurrentUser, period: PeriodQuery = "week") -> list[DeadlinePoint]:
+def deadlines_chart(db: Database, user: Manager, period: PeriodQuery = "week") -> list[DeadlinePoint]:
     return DashboardService(db, user).get_deadline_chart_data(period)
 
 
 def priority_report(
     db: Database,
-    user: CurrentUser,
+    user: Manager,
     date_from: Annotated[date, Query(description="Первая дата срока, включительно (UTC)")],
     date_to: Annotated[date, Query(description="Последняя дата срока, включительно (UTC)")],
 ) -> list[PriorityCounts]:

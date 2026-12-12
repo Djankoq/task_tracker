@@ -1,0 +1,78 @@
+{
+  "info": {
+    "name": "Task Tracker — JWT и роли",
+    "description": "Прогоняйте в порядке коллекции на демонстрационной базе.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8002" },
+    { "key": "token", "value": "" },
+    { "key": "login", "value": "" },
+    { "key": "password", "value": "PostmanDemoPassword123!" }
+  ],
+  "item": [
+    {
+      "name": "Задачи без токена",
+      "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{base_url}}/tasks/" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+      ] } }]
+    },
+    {
+      "name": "Регистрация",
+      "request": {
+        "auth": { "type": "noauth" }, "method": "POST", "url": "{{base_url}}/auth/register",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"login\":\"{{login}}\",\"display_name\":\"Postman User\",\"password\":\"{{password}}\"}" }
+      },
+      "event": [
+        { "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('login', 'postman_' + Date.now());"] } },
+        { "listen": "test", "script": { "exec": [
+          "pm.test('HTTP 201, регистрация выдаёт роль user', () => { pm.response.to.have.status(201); pm.expect(pm.response.json().role).to.eql('user'); });"
+        ] } }
+      ]
+    },
+    {
+      "name": "Логин и JWT",
+      "request": {
+        "auth": { "type": "noauth" }, "method": "POST", "url": "{{base_url}}/auth/login",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"login\":\"{{login}}\",\"password\":\"{{password}}\"}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('HTTP 200 и JWT', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().access_token.split('.')).to.have.lengthOf(3); });",
+        "pm.collectionVariables.set('token', pm.response.json().access_token);"
+      ] } }]
+    },
+    {
+      "name": "Свой профиль",
+      "request": { "method": "GET", "url": "{{base_url}}/auth/me" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('HTTP 200, профиль владельца', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().login).to.eql(pm.collectionVariables.get('login')); });"
+      ] } }]
+    },
+    {
+      "name": "Обычный пользователь запрашивает админ-маршрут",
+      "request": { "method": "GET", "url": "{{base_url}}/admin/users" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+      ] } }]
+    },
+    {
+      "name": "Выход",
+      "request": { "method": "POST", "url": "{{base_url}}/auth/logout" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+      ] } }]
+    },
+    {
+      "name": "Профиль с отозванным JWT",
+      "request": { "method": "GET", "url": "{{base_url}}/auth/me" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+        "pm.collectionVariables.unset('token');"
+      ] } }]
+    }
+  ]
+}

@@ -3,6 +3,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.models.enums import UserRole
 from app.schemas.common import MAX_BIGINT, NonBlankText
 from app.schemas.task import TaskPriority, TaskStatus
 
@@ -40,10 +41,11 @@ class Pagination(BaseModel):
 class UserPagination(Pagination):
     is_active: bool | None = None
     is_admin: bool | None = None
+    role: UserRole | None = None
     project_id: QueryId | None = None
     user_id_min: QueryId | None = None
     user_id_max: QueryId | None = None
-    sort_by: Literal["user_id", "login", "display_name", "name", "is_admin"] = "user_id"
+    sort_by: Literal["user_id", "login", "display_name", "name", "is_admin", "role"] = "user_id"
 
     @model_validator(mode="after")
     def valid_user_id_range(self) -> Self:

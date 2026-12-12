@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.config import get_database_url
 from app.database import get_db
 from app.main import app
+from tests.auth_fixtures import SETTINGS, TOKEN_HASHES
 
 
 @contextmanager
@@ -37,8 +38,15 @@ def temporary_database():
                 for script in (
                     "01_schema.sql", "02_seed.sql",
                     "migrations/001_search_indexes.up.sql", "migrations/002_report_indexes.up.sql",
+                    "migrations/003_user_roles.up.sql",
                 ):
                     cursor.execute((root / script).read_text(encoding="utf-8"))
+                cursor.executemany("""
+                    INSERT INTO task_tracker.auth_sessions (user_id, token_hash, expires_at)
+                    SELECT user_id, %s, now() + interval '1 hour'
+                    FROM task_tracker.users WHERE login = %s
+                """, [(digest, login) for login, digest in TOKEN_HASHES])
+            db.commit()
         finally:
             db.close()
         yield engine
@@ -53,6 +61,12 @@ def temporary_database():
 def test_engine():
     with temporary_database() as engine:
         yield engine
+
+
+@pytest.fixture(autouse=True)
+def jwt_settings(monkeypatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", SETTINGS.secret)
+    monkeypatch.setenv("ACCESS_TOKEN_EXPIRE_MINUTES", str(SETTINGS.expire_minutes))
 
 
 @pytest.fixture

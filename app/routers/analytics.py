@@ -4,7 +4,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
-from app.dependencies import CurrentUser, Database
+from app.dependencies import Database, Manager
 from app.models import Project, Task, User
 from app.schemas.task import TaskStatus
 from app.services.crud import CRUD_ERRORS, visible_projects
@@ -42,7 +42,7 @@ def project_workloads(user: User):
 
 
 @router.get("/stats/summary")
-def summary(db: Database, user: CurrentUser) -> ProjectSummary:
+def summary(db: Database, user: Manager) -> ProjectSummary:
     projects = project_workloads(user)
     statement = select(
         func.count().label("total_projects"),
@@ -53,7 +53,7 @@ def summary(db: Database, user: CurrentUser) -> ProjectSummary:
 
 
 @router.get("/stats/tasks-by-status")
-def tasks_by_status(db: Database, user: CurrentUser) -> list[StatusCount]:
+def tasks_by_status(db: Database, user: Manager) -> list[StatusCount]:
     statement = select(Task.status, func.count().label("task_count")).group_by(Task.status)
     if not user.is_admin:
         statement = statement.where(Task.project_id.in_(visible_projects(user)))
@@ -62,7 +62,7 @@ def tasks_by_status(db: Database, user: CurrentUser) -> list[StatusCount]:
 
 @router.get("/reports/top-projects")
 def top_projects(
-    db: Database, user: CurrentUser, limit: Annotated[int, Query(ge=1, le=100)] = 5,
+    db: Database, user: Manager, limit: Annotated[int, Query(ge=1, le=100)] = 5,
 ) -> list[RankedProject]:
     projects = project_workloads(user)
     statement = select(projects).order_by(projects.c.task_count.desc(), projects.c.project_id).limit(limit)

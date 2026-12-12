@@ -3,8 +3,7 @@ from sqlalchemy import update
 from app.models import ProjectMember
 
 
-ADMIN = {"Authorization": "Bearer test-admin-token"}
-MANAGER = {"Authorization": "Bearer test-active-token"}
+from tests.auth_fixtures import ADMIN, MANAGER
 
 
 def test_empty_projects_in_workload(client, db):

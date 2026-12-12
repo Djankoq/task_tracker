@@ -1,8 +1,7 @@
-from hashlib import pbkdf2_hmac
-
 import pytest
 from sqlalchemy import select
 
+from app.core.security import BCRYPT_SCHEME, verify_password
 from app.models import User
 from tests.test_api import ADMIN, MANAGER, assert_error
 
@@ -15,11 +14,10 @@ def test_user_crud_and_password_security(client, db):
     assert response.status_code == 201, response.text
     user = response.json()
     user_id = user["user_id"]
-    assert set(user) == {"user_id", "login", "display_name", "is_admin"}
+    assert set(user) == {"user_id", "login", "display_name", "is_admin", "role", "is_active"}
     stored = db.scalar(select(User.password_hash).where(User.user_id == user_id))
-    algorithm, iterations, salt, digest = stored.split("$")
-    assert algorithm == "pbkdf2_sha256"
-    assert digest == pbkdf2_hmac("sha256", PAYLOAD["password"].encode(), bytes.fromhex(salt), int(iterations)).hex()
+    assert stored.startswith(BCRYPT_SCHEME)
+    assert verify_password(PAYLOAD["password"], stored)
     assert client.get(f"/users/{user_id}", headers=ADMIN).json() == user
     update = {"login": "frontend_changed", "display_name": "Changed", "is_admin": False}
     assert client.put(f"/users/{user_id}", headers=ADMIN, json=update).json()["display_name"] == "Changed"
