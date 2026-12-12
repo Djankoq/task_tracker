@@ -52,8 +52,9 @@ def test_user_crud_access_and_conflicts(client):
 def test_members_are_visible_only_with_the_project(client):
     response = client.get("/projects/1/members", headers=MANAGER)
     assert response.status_code == 200
-    assert response.json()
-    assert all(row["project_id"] == 1 and row["removed_at"] is None for row in response.json())
-    assert any(row["user_id"] == 2 and row["role"] == "manager" for row in response.json())
+    members = response.json()["items"]
+    assert members
+    assert all(row["project_id"] == 1 and row["removed_at"] is None for row in members)
+    assert any(row["user_id"] == 2 and row["role"] == "manager" for row in members)
     assert_error(client.get("/projects/2/members", headers=MANAGER), 404, "not_found")
     assert_error(client.get("/projects/1/members"), 401, "unauthorized")

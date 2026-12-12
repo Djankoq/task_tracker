@@ -5,8 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from app.models import ProjectMember, User
-from app.exceptions import ConflictError, ForbiddenError, ValidationError
+from app.models import Project, ProjectMember, User
+from app.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.schemas.common import ErrorResponse
 
 
@@ -25,6 +25,18 @@ def visible_projects(user: User):
         select(ProjectMember.project_id)
         .where(ProjectMember.user_id == user.user_id, ProjectMember.removed_at.is_(None))
     )
+
+
+def get_project(project_id: int, db: Session, user: User, *, lock: bool = False) -> Project:
+    statement = select(Project).where(Project.project_id == project_id)
+    if not user.is_admin:
+        statement = statement.where(Project.project_id.in_(visible_projects(user)))
+    if lock:
+        statement = statement.with_for_update()
+    project = db.scalar(statement)
+    if project is None:
+        raise NotFoundError("Project not found")
+    return project
 
 
 def project_role(db: Session, project_id: int, user_id: int) -> str | None:

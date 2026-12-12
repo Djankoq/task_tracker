@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Load, Session
 
 from app.exceptions import (
     ForbiddenError,
@@ -40,8 +40,8 @@ STATUS_ROLES = {
 }
 
 
-def get_task(task_id: int, db: Session, user: User, *, lock: bool = False) -> Task:
-    statement = select(Task).where(Task.task_id == task_id)
+def get_task(task_id: int, db: Session, user: User, *options: Load, lock: bool = False) -> Task:
+    statement = select(Task).where(Task.task_id == task_id).options(*options)
     if not user.is_admin:
         statement = statement.where(Task.project_id.in_(visible_projects(user)))
     if lock:

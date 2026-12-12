@@ -27,6 +27,7 @@ class Task(Base):
         CheckConstraint("btrim(title) <> ''"),
         CheckConstraint("btrim(description) <> ''"),
         Index("tasks_report_due_idx", "due_at", postgresql_include=["priority", "status"]),
+        Index("tasks_project_task_idx", "project_id", "task_id"),
         {"schema": "task_tracker"},
     )
 

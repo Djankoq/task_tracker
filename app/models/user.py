@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Identity, Text, text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Identity, Index, Text, text
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -23,6 +23,7 @@ class User(Base):
         CheckConstraint("btrim(password_hash) <> ''"),
         CheckConstraint("login <> '' AND login = lower(btrim(login))"),
         CheckConstraint("role IN ('user', 'manager', 'admin')", name="users_role_check"),
+        Index("users_role_user_idx", "role", "user_id"),
         {"schema": "task_tracker"},
     )
 

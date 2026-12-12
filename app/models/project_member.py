@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -17,7 +17,10 @@ if TYPE_CHECKING:
 
 class ProjectMember(Base):
     __tablename__ = "project_members"
-    __table_args__ = {"schema": "task_tracker"}
+    __table_args__ = (
+        Index("project_members_active_user_project_idx", "user_id", "project_id", postgresql_where=text("removed_at IS NULL")),
+        {"schema": "task_tracker"},
+    )
 
     project_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("task_tracker.projects.project_id"), primary_key=True

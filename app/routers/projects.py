@@ -1,30 +1,20 @@
 from fastapi import APIRouter, Response, status
 from sqlalchemy import func, select
 
-from app.dependencies import Administrator, CurrentUser, Database, ProjectPage, PathId
-from app.exceptions import NotFoundError
+from app.dependencies import Administrator, CurrentUser, Database, PathId, ProjectMemberPage, ProjectPage
 from app.models import Project, ProjectMember, Task, User
 from app.services.search import search_text
 from app.schemas.project import ProjectCreate, ProjectMemberRead, ProjectPatch, ProjectRead, ProjectReplace
 from app.schemas.common import PageResponse
 from app.services.pagination import paginate
-from app.services.crud import CRUD_ERRORS, DELETE_CONFLICT, visible_projects, write_transaction
+from app.services.crud import CRUD_ERRORS, DELETE_CONFLICT, get_project, visible_projects, write_transaction
 
 
 router = APIRouter(prefix="/projects", tags=["projects"], responses=CRUD_ERRORS)
 SORT_COLUMNS = {"project_id": Project.project_id, "name": Project.name, "description": Project.description}
-
-
-def get_project(project_id: int, db: Database, user: CurrentUser, *, lock: bool = False) -> Project:
-    statement = select(Project).where(Project.project_id == project_id)
-    if not user.is_admin:
-        statement = statement.where(Project.project_id.in_(visible_projects(user)))
-    if lock:
-        statement = statement.with_for_update()
-    project = db.scalar(statement)
-    if project is None:
-        raise NotFoundError("Project not found")
-    return project
+MEMBER_SORT_COLUMNS = {
+    "user_id": ProjectMember.user_id, "role": ProjectMember.role, "login": User.login, "display_name": User.display_name,
+}
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
@@ -52,18 +42,20 @@ def list_projects(db: Database, user: CurrentUser, page: ProjectPage) -> PageRes
     if page.has_tasks is not None:
         has_tasks = Project.tasks.any()
         statement = statement.where(has_tasks if page.has_tasks else ~has_tasks)
+    statement = search_text(statement, page.search, Project.name, Project.description)
     if page.task_count_min is not None or page.task_count_max is not None:
-        task_count = (
-            select(func.count(Task.task_id))
-            .where(Task.project_id == Project.project_id)
-            .correlate(Project)
-            .scalar_subquery()
-        )
+        eligible_projects = statement.with_only_columns(Project.project_id)
+        counts = (
+            select(Task.project_id, func.count().label("task_count"))
+            .where(Task.project_id.in_(eligible_projects))
+            .group_by(Task.project_id)
+        ).subquery()
+        statement = statement.outerjoin(counts, counts.c.project_id == Project.project_id)
+        task_count = func.coalesce(counts.c.task_count, 0)
         if page.task_count_min is not None:
             statement = statement.where(task_count >= page.task_count_min)
         if page.task_count_max is not None:
             statement = statement.where(task_count <= page.task_count_max)
-    statement = search_text(statement, page.search, Project.name, Project.description)
     return paginate(db, statement, page, SORT_COLUMNS, Project.project_id, ProjectRead)
 
 
@@ -73,7 +65,9 @@ def read_project(project_id: PathId, db: Database, user: CurrentUser) -> Project
 
 
 @router.get("/{project_id}/members")
-def list_project_members(project_id: PathId, db: Database, user: CurrentUser) -> list[ProjectMemberRead]:
+def list_project_members(
+    project_id: PathId, db: Database, user: CurrentUser, page: ProjectMemberPage,
+) -> PageResponse[ProjectMemberRead]:
     get_project(project_id, db, user)
     statement = (
         select(
@@ -82,9 +76,9 @@ def list_project_members(project_id: PathId, db: Database, user: CurrentUser) ->
         )
         .join(User, User.user_id == ProjectMember.user_id)
         .where(ProjectMember.project_id == project_id, ProjectMember.removed_at.is_(None))
-        .order_by(ProjectMember.user_id)
     )
-    return [ProjectMemberRead(**row) for row in db.execute(statement).mappings()]
+    statement = search_text(statement, page.search, User.login, User.display_name)
+    return paginate(db, statement, page, MEMBER_SORT_COLUMNS, ProjectMember.user_id, ProjectMemberRead, mappings=True)
 
 
 @router.put("/{project_id}")

@@ -67,6 +67,10 @@ class ProjectPagination(Pagination):
         return self
 
 
+class ProjectMemberPagination(Pagination):
+    sort_by: Literal["user_id", "login", "display_name", "role"] = "user_id"
+
+
 class TaskPagination(Pagination):
     project_id: QueryId | None = None
     assignee_id: QueryId | None = None

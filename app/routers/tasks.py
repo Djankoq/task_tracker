@@ -2,8 +2,8 @@ from fastapi import APIRouter, Response, status
 from sqlalchemy import select
 
 from app.dependencies import CurrentUser, Database, TaskPage, PathId
-from app.exceptions import ForbiddenError, NotFoundError
-from app.models import Project, Task
+from app.exceptions import ForbiddenError
+from app.models import Task
 from app.schemas.task import TaskCreate, TaskPatch, TaskRead, TaskReplace, TaskTransition
 from app.schemas.common import PageResponse
 from app.services.pagination import paginate
@@ -12,6 +12,7 @@ from app.services.task_workflow import get_task, save_task, set_task_actor
 from app.services.crud import (
     CRUD_ERRORS,
     DELETE_CONFLICT,
+    get_project,
     project_role,
     visible_projects,
     write_transaction,
@@ -28,8 +29,7 @@ SORT_COLUMNS = {
 @router.post("/", status_code=status.HTTP_201_CREATED)
 def create_task(payload: TaskCreate, db: Database, user: CurrentUser) -> TaskRead:
     with write_transaction(db):
-        if db.get(Project, payload.project_id) is None:
-            raise NotFoundError("Project not found")
+        get_project(payload.project_id, db, user)
         if project_role(db, payload.project_id, user.user_id) != "manager":
             raise ForbiddenError("Project manager required")
         set_task_actor(db, user.user_id)

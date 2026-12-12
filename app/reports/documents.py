@@ -12,13 +12,12 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from xhtml2pdf import pisa
 from xhtml2pdf.config.resources import ResourceAccessPolicy
 
 from app.exceptions import ServiceUnavailableError
-from app.models import User
+from app.models import Project, ProjectMember, Task, User
 from app.reports.metrics import PRIORITY_LABELS
 from app.services.task_workflow import get_task
 
@@ -98,12 +97,15 @@ class DocumentService:
         self.user = user
 
     def generate_task_pdf(self, task_id: int) -> bytes:
-        task = get_task(task_id, self.db, self.user)
-        assignee = self.db.scalar(select(User.display_name).where(User.user_id == task.assignee_id))
+        task = get_task(
+            task_id, self.db, self.user,
+            joinedload(Task.project).load_only(Project.name),
+            joinedload(Task.assignee_membership).joinedload(ProjectMember.user).load_only(User.display_name),
+        )
         heading = f"Карточка задачи № {task.task_id}"
         details = {
             "Проект": task.project.name,
-            "Исполнитель": assignee or f"№ {task.assignee_id}",
+            "Исполнитель": task.assignee_membership.user.display_name,
             "Срок": task.due_at.astimezone(UTC).strftime("%d.%m.%Y %H:%M UTC"),
             "Приоритет": PRIORITY_LABELS[task.priority],
             "Статус": STATUS_LABELS[task.status],
