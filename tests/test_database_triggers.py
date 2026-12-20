@@ -55,7 +55,7 @@ def insert_test_task(db, assignee_id=3):
 def test_active_executor_with_open_tasks_cannot_be_removed_or_downgraded(
     db, change_sql
 ):
-    insert_test_task(db, assignee_id=3)
+    insert_test_task(db)
 
     with pytest.raises(IntegrityError) as exc:
         with db.begin_nested():
@@ -69,9 +69,9 @@ def test_active_executor_with_open_tasks_cannot_be_removed_or_downgraded(
 @pytest.mark.parametrize(
     "assignee_id, deactivate",
     [
-        (5, False),  # active observer
-        (7, False),  # removed executor
-        (3, True),   # inactive user
+        (5, False),
+        (7, False),
+        (3, True),
     ],
     ids=["observer", "removed_executor", "inactive_user"],
 )
