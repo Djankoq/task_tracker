@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func
@@ -248,7 +248,6 @@ def test_non_standard_http_status():
 
     @isolated.get("/non-standard-status")
     def non_standard_status():
-        from fastapi import HTTPException
         raise HTTPException(status_code=499, detail="Client closed request")
 
     response = TestClient(isolated, raise_server_exceptions=False).get(
