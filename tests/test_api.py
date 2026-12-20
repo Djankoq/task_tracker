@@ -242,6 +242,24 @@ def test_global_handlers_and_safe_internal_errors():
     assert "secret" not in response.text
 
 
+def test_non_standard_http_status():
+    isolated = FastAPI()
+    register_error_handlers(isolated)
+
+    @isolated.get("/non-standard-status")
+    def non_standard_status():
+        from fastapi import HTTPException
+        raise HTTPException(status_code=499, detail="Client closed request")
+
+    response = TestClient(isolated, raise_server_exceptions=False).get(
+        "/non-standard-status"
+    )
+
+    assert response.status_code == 499
+    assert response.json()["code"] == "http_error"
+    assert response.json()["message"] == "Client closed request"
+
+
 def test_openapi_contract():
     schema = app.openapi()
     for path in ("/users/", "/projects/", "/tasks/"):
