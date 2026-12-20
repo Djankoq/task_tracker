@@ -33,23 +33,23 @@ def register_error_handlers(app: FastAPI) -> None:
         ]
         return error_response(ValidationError("Invalid request data", details=issues))
 
-@ app.exception_handler(HTTPException)
-async def framework_error(_: Request, error: HTTPException) -> JSONResponse:
-    # Includes Starlette's unknown-route and method-not-allowed responses.
-    try:
-        code = HTTPStatus(error.status_code).name.lower()
-    except ValueError:
-        code = "http_error"
+    @app.exception_handler(HTTPException)
+    async def framework_error(_: Request, error: HTTPException) -> JSONResponse:
+        # Includes Starlette's unknown-route and method-not-allowed responses.
+        try:
+            code = HTTPStatus(error.status_code).name.lower()
+        except ValueError:
+            code = "http_error"
 
-    body = ErrorResponse(
-        code=code,
-        message=str(error.detail),
-    )
-    return JSONResponse(
-        status_code=error.status_code,
-        content=body.model_dump(mode="json"),
-        headers=error.headers,
-    )
+        body = ErrorResponse(
+            code=code,
+            message=str(error.detail),
+        )
+        return JSONResponse(
+            status_code=error.status_code,
+            content=body.model_dump(mode="json"),
+            headers=error.headers,
+        )
 
     @app.exception_handler(Exception)
     async def unexpected_error(_: Request, error: Exception) -> JSONResponse:
