@@ -1,3 +1,4 @@
+
 import logging
 from http import HTTPStatus
 
@@ -16,7 +17,9 @@ logger = logging.getLogger(__name__)
 def error_response(error: AppError) -> JSONResponse:
     body = ErrorResponse(code=error.code, message=error.message, details=error.details)
     return JSONResponse(
-        status_code=error.status_code, content=body.model_dump(mode="json"), headers=error.headers,
+        status_code=error.status_code,
+        content=body.model_dump(mode="json"),
+        headers=error.headers,
     )
 
 
